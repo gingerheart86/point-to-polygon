@@ -243,3 +243,26 @@ Los scripts `02_padrones_rurales_a_gpkg.py` y `03_zona_busqueda.py` quedan en el
 - [ ] Mejorar el *recall*: rellenar huecos (ya está en el modelo), probar compuestos quincenales, sumar bandas SWIR y bordes (caminos, alambrados).
 - [ ] Probar en otras zonas y cultivos (verano: soja, maíz).
 - [ ] Datos de ejemplo **públicos** (puntos de prueba sin información privada) para que el repo se pueda probar.
+
+---
+
+## 2026-11-30: Afinado del borde a 2,5 m con SEN2SR (v1.1.0)
+
+- **Por qué:** el polígono de Earth Engine sale de píxeles de 10 m; el borde queda en escalera y puede errar hasta ~10 m, lo que pesa en el control de hectáreas de las chacras chicas o alargadas.
+- **Modelo elegido:** SEN2SR (ESA OpenSR; Aybar et al. 2026, *Remote Sensing of Environment* 334, 115222), versión **SEN2SRLite**: 10 bandas de Sentinel-2 de 10 m a 2,5 m, corre en la CPU. Código y pesos **CC0-1.0**, compatibles con la GPL del plugin. Se descartó un modelo comercial de 10 m → 1 m por licencia y porque inventa más detalle.
+- **Diseño:** la segmentación sigue siendo la de la serie temporal a 10 m (es la que separa una chacra de la vecina). El afinado es un paso opcional después:
+  - script nuevo [`gee/04f_sen2sr_chacras.py`](punto_a_poligono/gee/04f_sen2sr_chacras.py) (Python externo): recorte cuadrado UTM alrededor de la chacra; entre las imágenes despejadas en todo el recorte (Cloud Score+ ≥ 0,6 en el 98 %), la de mayor contraste de NDVI entre el interior (−20 m) y un anillo de 20–60 m afuera; `computePixels` de las 10 bandas; SEN2SRLite (`predict_large` en bloques de 128 con solape 32 si el recorte es mayor);
+  - algoritmo nuevo [`afinar_sen2sr.py`](punto_a_poligono/algoritmos/afinar_sen2sr.py) (QGIS, numpy + GDAL): umbral = punto medio entre el NDVI mediano del núcleo y del entorno; en la franja de ±20 m queda adentro lo que se parece al núcleo, conectado al núcleo; vectorizar y simplificar 1 m;
+  - no afina (queda el de 10 m, con motivo) si no hay imagen despejada, contraste < 0,08, control de NDVI REVISAR, cambio de área > 30 % o recorte > 5,12 km.
+- **Control de NDVI:** se promedia la imagen de 2,5 m a 10 m y se compara con la original (`sr_err_ndvi`, `sr_err_refl_pct`), y se compara el NDVI medio de la chacra a 10 m y a 2,5 m. OK si ambos ≤ 0,03.
+- **Modelo completo:** parámetro nuevo "Afinar el borde con SEN2SR" (apagado por defecto, para que funcione sin instalar nada más) y "franja" en avanzados. Paso 2b entre la segmentación y el relleno de huecos. *Configurar* guarda la carpeta del modelo y avisa si SEN2SR está instalado.
+- **Prueba** con los 4 polígonos de referencia (temporada 2026-05-01 → 2026-10-15), contra los polígonos del modelo a 10 m:
+
+  | Chacra | Referencia (ha) | 10 m (ha) | Afinado (ha) | IoU 10 m | IoU afinado | Imagen | Control |
+  |---|---|---|---|---|---|---|---|
+  | Bien 69 | 145,2 | 102,9 | 107,6 | 0,661 | 0,687 | 2026-05-04 | OK |
+  | Bien 70 | 286,6 | 266,2 | 278,3 | 0,875 | 0,912 | 2026-05-02 | OK |
+  | Bien 71 | 105,8 | 98,7 | 103,5 | 0,904 | 0,930 | 2026-06-23 | OK |
+  | Bien 72 | 68,3 | 38,0 | 39,6 | 0,545 | 0,565 | 2026-05-02 | OK |
+
+  Error de consistencia: NDVI ≤ 0,003, reflectancia 2,4–3,4 %. El afinado suma ~4–5 % de área en todas: el polígono de 10 m quedaba hacia adentro del borde real. Lo que falta en 69 y 72 son zonas internas que se comportaron distinto (no el borde), y eso el afinado no lo corrige a propósito. Tiempo: 11–56 s por chacra según el tamaño.
