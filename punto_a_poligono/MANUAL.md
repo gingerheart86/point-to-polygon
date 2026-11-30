@@ -61,6 +61,7 @@ Solo hace falta para usar la opción *Afinar el borde con SEN2SR* (sección 3.3)
    - `%USERPROFILE%\.venvs\gee\Scripts\python -m pip install torch --index-url https://download.pytorch.org/whl/cpu`
 3. Instalar **SEN2SR** y **mlstac**:
    - `%USERPROFILE%\.venvs\gee\Scripts\python -m pip install sen2sr mlstac`
+   - El plugin se probó con `sen2sr` 0.8.5. Si una versión más nueva da problemas, instalar esa: `... pip install sen2sr==0.8.5 mlstac`.
 4. El modelo (unos 10 MB) **se baja solo** de Hugging Face (`huggingface.co`) la primera vez que se usa, a la carpeta indicada en *Configurar*. Si varias PCs lo usan, conviene ponerlo en una carpeta compartida de la red: se baja una vez y lo usan todas.
 
 ### 1.3 Instalar el plugin
@@ -211,7 +212,7 @@ Con el afinado, `segmentacion` sigue siendo el polígono de 10 m de Earth Engine
 
 **Procesamiento y modelos:**
 - **Google Earth Engine.** Gorelick, N., Hancher, M., Dixon, M., Ilyushchenko, S., Thau, D. y Moore, R. (2017). Google Earth Engine: Planetary-scale geospatial analysis for everyone. *Remote Sensing of Environment* 202, 18–27. https://doi.org/10.1016/j.rse.2017.06.031
-- **SEN2SR** (afinado a 2,5 m; modelo SEN2SRLite). Aybar, C., Contreras, J., Donike, S., Portalés-Julià, E., Mateo-García, G. y Gómez-Chova, L. (2026). A radiometrically and spatially consistent super-resolution framework for Sentinel-2. *Remote Sensing of Environment* 334, 115222. https://doi.org/10.1016/j.rse.2025.115222. Proyecto ESA OpenSR. Código: https://github.com/ESAOpenSR/sen2sr; modelo: https://huggingface.co/tacofoundation/SEN2SR. Código y pesos con licencia CC0-1.0.
+- **SEN2SR** (afinado a 2,5 m; modelo SEN2SRLite). Aybar, C., Contreras, J., Donike, S., Portalés-Julià, E., Mateo-García, G. y Gómez-Chova, L. (2026). A radiometrically and spatially consistent super-resolution framework for Sentinel-2. *Remote Sensing of Environment* 334, 115222. https://doi.org/10.1016/j.rse.2025.115222. Proyecto ESA OpenSR. Código: paquete `sen2sr` versión 0.8.5 (https://github.com/ESAOpenSR/sen2sr, https://pypi.org/project/sen2sr/0.8.5/); modelo: SEN2SRLite (https://huggingface.co/tacofoundation/SEN2SR). Código y pesos con licencia CC0-1.0. Probado con `sen2sr` 0.8.5, `mlstac` 0.4.9 y PyTorch 2.15 (CPU).
 - **PyTorch** (licencia BSD) y **mlstac** (carga del modelo), en el Python externo.
 
 ## 6. Proponer cambios

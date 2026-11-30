@@ -62,7 +62,7 @@ point-to-polygon/
 
 Sentinel-2 L2A armonizado + Cloud Score+ (Copernicus/ESA), Landsat 8/9 Collection 2 Level 2 (USGS/NASA), CHIRPS v3 diario (Climate Hazards Center, UCSB), ERA5-Land diario (Copernicus/ECMWF), procesados en Google Earth Engine. Las citas completas están en el manual (sección 5).
 
-**SEN2SR** (afinado opcional): Aybar, C., Contreras, J., Donike, S., Portalés-Julià, E., Mateo-García, G. y Gómez-Chova, L. (2026). A radiometrically and spatially consistent super-resolution framework for Sentinel-2. *Remote Sensing of Environment* 334, 115222. https://doi.org/10.1016/j.rse.2025.115222. Código ([ESAOpenSR/sen2sr](https://github.com/ESAOpenSR/sen2sr)) y pesos ([tacofoundation/SEN2SR](https://huggingface.co/tacofoundation/SEN2SR)) con licencia CC0-1.0. El plugin no incluye el modelo: lo baja cada usuario.
+**SEN2SR** (afinado opcional): Aybar, C., Contreras, J., Donike, S., Portalés-Julià, E., Mateo-García, G. y Gómez-Chova, L. (2026). A radiometrically and spatially consistent super-resolution framework for Sentinel-2. *Remote Sensing of Environment* 334, 115222. https://doi.org/10.1016/j.rse.2025.115222. Código: paquete `sen2sr` 0.8.5 ([ESAOpenSR/sen2sr](https://github.com/ESAOpenSR/sen2sr), [PyPI](https://pypi.org/project/sen2sr/0.8.5/)); modelo SEN2SRLite; código y pesos ([tacofoundation/SEN2SR](https://huggingface.co/tacofoundation/SEN2SR)) con licencia CC0-1.0. El plugin no incluye el modelo: lo baja cada usuario.
 
 ## Licencia
 
