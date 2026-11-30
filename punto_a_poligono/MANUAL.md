@@ -1,6 +1,6 @@
 # Manual de uso: plugin "Punto a Polígono" para QGIS
 
-A partir de **un punto dentro de cada chacra**, dibuja el **polígono del lote** con la serie temporal de NDVI de Sentinel-2 en Google Earth Engine. Además calcula las hectáreas, las compara con las declaradas (si las hay) y agrega la **lluvia** y la **temperatura** de la temporada.
+A partir de **un punto dentro de cada chacra**, dibuja el **polígono del lote** con la serie temporal de NDVI de Sentinel-2 en Google Earth Engine. Además calcula las hectáreas, las compara con las declaradas (si las hay) y agrega la **lluvia** y la **temperatura** de la temporada. Opcionalmente, **afina el borde a 2,5 m** con SEN2SR (sección 3.3).
 
 ---
 
@@ -53,6 +53,16 @@ Earth Engine trabaja dentro de un **proyecto de Google Cloud**. Hay dos caminos:
 
 La autenticación dura mucho tiempo. Si un día Earth Engine dice que las credenciales vencieron, repetir solo el paso 4.
 
+**Paso 5 (opcional). Instalar SEN2SR, para afinar el borde a 2,5 m**
+
+Solo hace falta para usar la opción *Afinar el borde con SEN2SR* (sección 3.3). Sin esto, el resto del plugin funciona igual. Ocupa unos 600 MB y no necesita placa de video (GPU).
+1. Si hay proxy, repetir los dos `set` del paso 2.
+2. Instalar **PyTorch** en su versión para CPU (tarda unos minutos):
+   - `%USERPROFILE%\.venvs\gee\Scripts\python -m pip install torch --index-url https://download.pytorch.org/whl/cpu`
+3. Instalar **SEN2SR** y **mlstac**:
+   - `%USERPROFILE%\.venvs\gee\Scripts\python -m pip install sen2sr mlstac`
+4. El modelo (unos 10 MB) **se baja solo** de Hugging Face (`huggingface.co`) la primera vez que se usa, a la carpeta indicada en *Configurar*. Si varias PCs lo usan, conviene ponerlo en una carpeta compartida de la red: se baja una vez y lo usan todas.
+
 ### 1.3 Instalar el plugin
 1. En QGIS: **Complementos → Administrar e instalar complementos → Todos**, buscar **"Punto a Polígono"** e instalar.
    - Mientras sea experimental: en *Configuración*, tildar **"Mostrar también los complementos experimentales"**.
@@ -68,8 +78,9 @@ La autenticación dura mucho tiempo. Si un día Earth Engine dice que las creden
 | Proyecto de Google Cloud | el **ID** del proyecto de Earth Engine (paso 3 de 1.2) |
 | Proxy | el de la red, ej. `http://proxy.empresa:8080`. Vacío si no hay |
 | Carpeta de trabajo | dónde se guardan resultados y rásters |
+| Carpeta del modelo SEN2SRLite (opcional) | dónde se guarda el modelo de SEN2SR (paso 5 de 1.2). Por defecto, `modelos\SEN2SRLite` dentro de la carpeta de trabajo |
 
-Al ejecutarlo, **prueba la conexión con Earth Engine**. Si en el registro aparece **"Earth Engine OK"**, está todo listo. Si falla, ver la sección 4.
+Al ejecutarlo, **prueba la conexión con Earth Engine**. Si en el registro aparece **"Earth Engine OK"**, está todo listo. Si falla, ver la sección 4. También dice si SEN2SR está instalado (**"SEN2SR OK"**); si no lo está, es solo un aviso.
 
 ---
 
@@ -85,9 +96,10 @@ Al ejecutarlo, **prueba la conexión con Earth Engine**. Si en el registro apare
 | **Campo identificador** | el campo que identifica cada punto | `id`, `chacra` |
 | **Campo de hectáreas declaradas** (opcional) | si lo hay, para comparar | `ha` |
 | **Inicio / Fin de la temporada** | tienen que cubrir el ciclo del cultivo | invierno: 1/5 → 31/12 · verano: 1/10 → 31/5 |
-| *Avanzados* | umbral (0,15), tolerancia (20 %), radio (3000 m), huecos (5 ha) | dejar los valores por defecto |
+| **Afinar el borde con SEN2SR** (opcional) | tildar para correr el borde a 2,5 m (sección 3.3). Requiere el paso 5 de 1.2 | apagado |
+| *Avanzados* | umbral (0,15), tolerancia (20 %), radio (3000 m), huecos (5 ha), franja del afinado (20 m) | dejar los valores por defecto |
 
-4. **Ejecutar.** Cada punto tarda de 20 a 40 segundos en Earth Engine; la lluvia y la temperatura, de 10 a 30 segundos más en total; los rásters, de 30 a 90 segundos.
+4. **Ejecutar.** Cada punto tarda de 20 a 40 segundos en Earth Engine; la lluvia y la temperatura, de 10 a 30 segundos más en total; los rásters, de 30 a 90 segundos. El afinado con SEN2SR suma de 10 a 60 segundos por chacra, según su tamaño.
 
 ### Qué genera
 
@@ -99,13 +111,15 @@ Al ejecutarlo, **prueba la conexión con Earth Engine**. Si en el registro apare
 | Grupo **Sentinel-2 (GEE)** | Falso color R:B08 G:B11 B:B02 (prendido), color real, NDVI por período y distancia de cada punto (apagados) | al fondo |
 | Grupo **Lluvia y temperatura (GEE)** | Lluvia acumulada (CHIRPS), temperatura de superficie (Landsat) y de piel (ERA5-Land) de la zona | apagados, al fondo |
 
-**Archivos en la carpeta de trabajo:** `punto_a_poligono.gpkg` (se reemplaza en cada corrida: para conservar una, cambiá el nombre de la salida) y `rasters\rasters_<fecha>.gpkg`.
+**Archivos en la carpeta de trabajo:** `punto_a_poligono.gpkg` (se reemplaza en cada corrida: para conservar una, cambiá el nombre de la salida) y `rasters\rasters_<fecha>.gpkg`. Con el afinado, además, `rasters\sen2sr\<id>_color_2_5m.tif` y `<id>_ndvi_2_5m.tif`: la imagen de 2,5 m de cada chacra, que se puede abrir para mirar el borde.
+
+Con el afinado, `segmentacion` sigue siendo el polígono de 10 m de Earth Engine, y `poligonos` tiene el borde afinado.
 
 ---
 
 ## 3. Cómo leer el resultado
 
-### Control (si se eligió el campo de hectáreas)
+### 3.1 Control (si se eligió el campo de hectáreas)
 - **REVISAR**: la diferencia entre las hectáreas estimadas y las declaradas supera la **tolerancia** (20 %). La columna `motivo` lo dice, por ejemplo `ha -43 %`.
 - **OK**: dentro de la tolerancia. **SIN DATO**: no hay hectáreas declaradas.
 
@@ -115,7 +129,7 @@ Al ejecutarlo, **prueba la conexión con Earth Engine**. Si en el registro apare
 | Estimado **mayor** | el polígono se pasó a una chacra vecina con el mismo cultivo y la misma siembra | volver a correr con umbral 0,12 |
 | "No se encontró chacra conectada al punto" | el punto cae en un camino, un monte o un borde | mover el punto adentro del cultivo |
 
-### Lluvia y temperatura
+### 3.2 Lluvia y temperatura
 
 | Campo | Qué es | Fuente y resolución |
 |---|---|---|
@@ -131,7 +145,39 @@ Al ejecutarlo, **prueba la conexión con Earth Engine**. Si en el registro apare
 - **ERA5-Land** es continua (todos los días) pero con píxel de ~11 km: chacras cercanas dan el mismo valor.
 - **CHIRPS** combina satélite y pluviómetros, con píxel de ~5,5 km: no ve una tormenta muy localizada.
 
-### Conceptos
+### 3.3 Afinado del borde con SEN2SR (2,5 m) y control de NDVI
+
+**Para qué sirve.** El polígono de Earth Engine se arma con píxeles de 10 m, así que el borde queda "en escalera" y puede errar hasta unos 10 m. En una chacra de 50 ha, 5 m de error en todo el borde son varias hectáreas. El afinado corre el borde a la posición real del cambio de cultivo, con una imagen de **2,5 m**.
+
+**Qué es SEN2SR.** Es un modelo de *superresolución* de la ESA (proyecto OpenSR; Aybar et al., 2026): una red neuronal que lleva las 10 bandas de Sentinel-2 de 10 m a 2,5 m. Está entrenada con imágenes de alta resolución y con una restricción: la imagen de 2,5 m, promediada de vuelta a 10 m, tiene que dar la imagen original. Por eso reparte mejor el detalle dentro de cada píxel pero no inventa cosas que contradigan lo que se ve a 10 m. Igual, **el detalle de 2,5 m es una estimación**: sirve para **dibujar** la chacra, no para evaluar el cultivo (daños, rendimiento). Esas evaluaciones se hacen con las imágenes originales de 10 m.
+
+**Cómo trabaja, chacra por chacra:**
+1. **Elige la imagen.** Entre las imágenes de la temporada despejadas en todo el recorte (Cloud Score+), elige la de **mayor contraste de NDVI** entre la chacra y lo que la rodea: la fecha en que mejor se ve el borde (por ejemplo, el suelo recién sembrado contra el campo natural).
+2. **La lleva a 2,5 m** con SEN2SRLite, en la PC (sin GPU).
+3. **Corre el borde.** Toma el NDVI del interior de la chacra y el del entorno, y usa el punto medio como umbral. En una **franja de ±20 m** alrededor del borde de 10 m, cada píxel de 2,5 m queda adentro si se parece más al interior. **El borde nunca se mueve más que la franja**: el afinado no puede cambiar de chacra ni sumar otra.
+
+**Cuándo NO afina** (queda el polígono de 10 m, con `afinado` = NO y el motivo en `afinado_motivo`):
+- no hay ninguna imagen despejada en todo el recorte en la temporada;
+- el NDVI de adentro y de afuera difieren menos de 0,08 (no hay un borde visible, por ejemplo dos chacras vecinas con el mismo cultivo);
+- el **control de NDVI** da REVISAR;
+- el área cambiaría más de 30 %;
+- la chacra mide más de 5 km de lado.
+
+**Control de NDVI.** Comprueba que SEN2SR no alteró la información de la imagen:
+
+| Campo | Qué es | OK si |
+|---|---|---|
+| `sr_err_ndvi` | error medio del NDVI al promediar la imagen de 2,5 m de vuelta a 10 m y compararla con la original | ≤ 0,03 |
+| `ndvi_10m` | NDVI medio de la chacra en la imagen original de 10 m | |
+| `ndvi_2_5m` | NDVI medio de la misma chacra en la imagen de 2,5 m | diferencia con `ndvi_10m` ≤ 0,03 |
+| `sr_err_refl_pct` | error medio de las 10 bandas en el mismo control, en % de la reflectancia | informativo (en las pruebas, 2 a 4 %) |
+| **`sr_control`** | **OK** si se cumplen las dos condiciones; si no, **REVISAR** y no se afina | |
+
+**Otros campos:** `area_ha_10m` (área del polígono de 10 m, para comparar con `area_ha`), `sr_fecha` (fecha de la imagen usada) y `sr_contraste` (diferencia de NDVI entre la chacra y su entorno en esa fecha).
+
+**Prueba.** Con 4 chacras dibujadas a mano (Uruguay, invierno 2026), el afinado mejoró la coincidencia con el polígono de referencia (IoU) en las 4: de 0,66 a 0,69, de 0,88 a 0,91, de 0,90 a 0,93 y de 0,55 a 0,57. El control de NDVI dio OK en todas (error ≤ 0,003).
+
+### 3.4 Conceptos
 - **Cómo se dibuja la chacra:** para cada píxel de 10 m se arma la **historia de NDVI** de la temporada (un valor por mes). El polígono es el conjunto de píxeles **conectados al punto** que tuvieron **la misma historia** que el punto: la misma siembra y el mismo crecimiento.
 - **Umbral:** cuánto se le perdona a un píxel que no sea idéntico al punto. Si el polígono queda chico, subilo de a 0,02; si se pasa a la chacra vecina, bajalo. Por encima de 0,20 suele desbordarse.
 - **Zona de búsqueda:** círculo alrededor del punto que le dice a Earth Engine **dónde buscar**. No define la chacra: el borde lo decide la historia de NDVI.
@@ -150,13 +196,23 @@ Al ejecutarlo, **prueba la conexión con Earth Engine**. Si en el registro apare
 | *Configurar* falla con "credentials" o "Please authorize access" | falta autenticarse o venció: repetir el paso 4 de 1.2 |
 | "Falló la segmentación en Earth Engine" | ver el registro. Causas habituales: sin internet o proxy mal configurado, `earthengine authenticate` vencido, cuenta sin acceso al proyecto |
 | "Las zonas de búsqueda no tienen el campo…" | el campo identificador tiene que existir en los puntos |
+| "Falló SEN2SR" / "No module named torch" (o `sen2sr`, `mlstac`) | falta el paso 5 de 1.2, o se instaló en otro Python. Instalarlo en el mismo Python que tiene earthengine-api, o destildar *Afinar el borde* |
+| SEN2SR no puede bajar el modelo (error de conexión con huggingface.co) | revisar el proxy en *Configurar*. Si la red bloquea huggingface.co, bajar el modelo desde otra red (o copiarlo de otra PC) a la carpeta del modelo |
+| `afinado` = NO en muchas chacras | ver `afinado_motivo`. Lo habitual: "sin contraste en el borde" (vecinas con el mismo cultivo) o "ninguna imagen despejada" (temporada muy nublada o muy corta) |
 
-## 5. Fuentes de datos
-- **NDVI y falso color:** Sentinel-2 L2A armonizado (Copernicus/ESA), con máscara de nubes Cloud Score+.
-- **Temperatura de superficie:** Landsat 8/9 Collection 2 Level 2 (USGS/NASA).
-- **Lluvia:** CHIRPS v3 diario (Climate Hazards Center, UC Santa Barbara).
-- **Temperatura de piel y suelo:** ERA5-Land diario (Copernicus Climate Change Service / ECMWF).
-- Todo se procesa en **Google Earth Engine**, con la cuenta y el proyecto de cada usuario.
+## 5. Fuentes de datos y software
+
+**Datos** (todos se procesan en Google Earth Engine, con la cuenta y el proyecto de cada usuario):
+- **NDVI, falso color y afinado:** Sentinel-2 MSI Level-2A armonizado (`COPERNICUS/S2_SR_HARMONIZED`). Contiene datos modificados de Copernicus Sentinel (ESA/Comisión Europea).
+- **Máscara de nubes:** Cloud Score+ (`GOOGLE/CLOUD_SCORE_PLUS/V1/S2_HARMONIZED`). Pasquarella, V. J., Brown, C. F., Czerwinski, W. y Rucklidge, W. J. (2023). Comprehensive quality assessment of optical satellite imagery using weakly supervised video learning. *Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition Workshops (EarthVision)*, 2125–2135.
+- **Temperatura de superficie:** Landsat 8 y 9 Collection 2 Level-2, banda ST_B10 (`LANDSAT/LC08/C02/T1_L2`, `LANDSAT/LC09/C02/T1_L2`). Cortesía del U.S. Geological Survey.
+- **Lluvia:** CHIRPS v3 diario (`UCSB-CHC/CHIRPS/V3/DAILY_SAT`), Climate Hazards Center, UC Santa Barbara. Funk, C. et al. (2015). The climate hazards infrared precipitation with stations—a new environmental record for monitoring extremes. *Scientific Data* 2, 150066. https://doi.org/10.1038/sdata.2015.66
+- **Temperatura de piel y suelo:** ERA5-Land diario (`ECMWF/ERA5_LAND/DAILY_AGGR`), Copernicus Climate Change Service / ECMWF. Muñoz-Sabater, J. et al. (2021). ERA5-Land: a state-of-the-art global reanalysis dataset for land applications. *Earth System Science Data* 13, 4349–4383. https://doi.org/10.5194/essd-13-4349-2021
+
+**Procesamiento y modelos:**
+- **Google Earth Engine.** Gorelick, N., Hancher, M., Dixon, M., Ilyushchenko, S., Thau, D. y Moore, R. (2017). Google Earth Engine: Planetary-scale geospatial analysis for everyone. *Remote Sensing of Environment* 202, 18–27. https://doi.org/10.1016/j.rse.2017.06.031
+- **SEN2SR** (afinado a 2,5 m; modelo SEN2SRLite). Aybar, C., Contreras, J., Donike, S., Portalés-Julià, E., Mateo-García, G. y Gómez-Chova, L. (2026). A radiometrically and spatially consistent super-resolution framework for Sentinel-2. *Remote Sensing of Environment* 334, 115222. https://doi.org/10.1016/j.rse.2025.115222. Proyecto ESA OpenSR. Código: https://github.com/ESAOpenSR/sen2sr; modelo: https://huggingface.co/tacofoundation/SEN2SR. Código y pesos con licencia CC0-1.0.
+- **PyTorch** (licencia BSD) y **mlstac** (carga del modelo), en el Python externo.
 
 ## 6. Proponer cambios
 Los cambios se proponen con un **pull request** en el repositorio de GitHub (`github.com/gingerheart86/point-to-polygon`); los problemas, en *Issues*. Licencia: GPL-2.0 o posterior.

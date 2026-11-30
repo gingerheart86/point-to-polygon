@@ -4,8 +4,10 @@ Guarda en la configuración de QGIS:
   - la ruta al Python con earthengine-api;
   - el proyecto de Google Cloud con Earth Engine;
   - el proxy (si la red lo necesita);
-  - la carpeta de trabajo, donde quedan resultados y rásters.
-Después prueba la conexión con Earth Engine y avisa si algo falla.
+  - la carpeta de trabajo, donde quedan resultados y rásters;
+  - la carpeta del modelo SEN2SRLite (opcional: afinado del borde a 2,5 m).
+Después prueba la conexión con Earth Engine y avisa si algo falla. También avisa si el Python tiene lo
+necesario para el afinado con SEN2SR (torch, sen2sr, mlstac); si no lo tiene, el resto funciona igual.
 """
 import os
 import subprocess  # nosec B404
@@ -31,7 +33,8 @@ def _refrescar():
 
 
 class Configurar(QgsProcessingAlgorithm):
-    PYTHON, PROYECTO, PROXY, CARPETA, PROBAR, OUTPUT = "PYTHON", "PROYECTO", "PROXY", "CARPETA", "PROBAR", "OUTPUT"
+    PYTHON, PROYECTO, PROXY, CARPETA, MODELO_SR, PROBAR, OUTPUT = (
+        "PYTHON", "PROYECTO", "PROXY", "CARPETA", "MODELO_SR", "PROBAR", "OUTPUT")
 
     def name(self):
         return "configurar"
@@ -56,7 +59,10 @@ class Configurar(QgsProcessingAlgorithm):
                 "• Python con earthengine-api (y requests; detrás de un proxy con inspección SSL, también "
                 "pip-system-certs).\n"
                 "• Haber corrido una vez 'earthengine authenticate' con una cuenta que tenga acceso al proyecto.\n"
-                "• Salida a *.googleapis.com, directa o por el proxy.")
+                "• Salida a *.googleapis.com, directa o por el proxy.\n\n"
+                "Opcional, para afinar el borde a 2,5 m con SEN2SR: torch (versión CPU), sen2sr y mlstac en el mismo "
+                "Python, y salida a huggingface.co la primera vez (para bajar el modelo). La carpeta del modelo "
+                "puede ser una compartida en la red, para que cada PC no lo baje.")
 
     def createInstance(self):
         return Configurar()
@@ -75,6 +81,9 @@ class Configurar(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterFile(
             self.CARPETA, "Carpeta de trabajo (resultados y rásters)",
             behavior=QgsProcessingParameterFile.Behavior.Folder, defaultValue=config.carpeta_trabajo()))
+        self.addParameter(QgsProcessingParameterFile(
+            self.MODELO_SR, "Carpeta del modelo SEN2SRLite (afinado a 2,5 m; se baja solo si no está)",
+            behavior=QgsProcessingParameterFile.Behavior.Folder, defaultValue=config.modelo_sen2sr(), optional=True))
         self.addParameter(QgsProcessingParameterBoolean(self.PROBAR, "Probar la conexión con Earth Engine", True))
         self.addOutput(QgsProcessingOutputString(self.OUTPUT, "Resultado"))
 
@@ -83,6 +92,8 @@ class Configurar(QgsProcessingAlgorithm):
         proyecto = self.parameterAsString(parameters, self.PROYECTO, context).strip()
         proxy = (self.parameterAsString(parameters, self.PROXY, context) or "").strip()
         carpeta = self.parameterAsFile(parameters, self.CARPETA, context)
+        modelo_sr = self.parameterAsFile(parameters, self.MODELO_SR, context) or os.path.join(
+            carpeta, "modelos", "SEN2SRLite")
         if not os.path.exists(python):
             raise QgsProcessingException(f"No existe {python}")
         for sub in ("", "rasters"):
@@ -91,6 +102,7 @@ class Configurar(QgsProcessingAlgorithm):
         config.guardar("proyecto_gee", proyecto)
         config.guardar("proxy", proxy)
         config.guardar("carpeta_trabajo", carpeta)
+        config.guardar("modelo_sen2sr", modelo_sr)
         feedback.pushInfo(f"Configuración guardada. Carpeta de trabajo: {carpeta}")
 
         resultado = "Configuración guardada."
@@ -109,5 +121,16 @@ class Configurar(QgsProcessingAlgorithm):
                     "earthengine-api esté instalado en ese Python, que hayas corrido 'earthengine authenticate', el "
                     "nombre del proyecto y el proxy.")
             resultado += " Earth Engine OK."
+            prueba_sr = "import torch, sen2sr, mlstac; print('SEN2SR OK, torch', torch.__version__)"
+            p = subprocess.run([python, "-I", "-c", prueba_sr], capture_output=True,  # nosec B603
+                               text=True, env=config.entorno_gee(), timeout=180,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if p.returncode == 0:
+                feedback.pushInfo(p.stdout.strip())
+                resultado += " SEN2SR disponible."
+            else:
+                feedback.pushWarning("SEN2SR no está instalado en ese Python: el afinado del borde a 2,5 m no va a "
+                                     "funcionar (el resto sí). Para instalarlo, ver el manual.")
+                resultado += " SEN2SR no instalado (opcional)."
         QTimer.singleShot(0, _refrescar)
         return {self.OUTPUT: resultado}

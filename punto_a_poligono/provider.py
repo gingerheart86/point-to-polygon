@@ -5,6 +5,7 @@ from qgis.core import QgsProcessingProvider
 from qgis.PyQt.QtGui import QIcon
 
 from . import config
+from .algoritmos.afinar_sen2sr import AfinarSEN2SR
 from .algoritmos.clima_gee import ClimaGEE
 from .algoritmos.comparar_ha import CompararHa
 from .algoritmos.configurar import Configurar
@@ -28,6 +29,6 @@ class ProveedorPuntoAPoligono(QgsProcessingProvider):
         return QIcon(ruta) if os.path.exists(ruta) else super().icon()
 
     def loadAlgorithms(self):
-        for alg in (Configurar(), SegmentarS2GEE(), CompararHa(), ClimaGEE(), RastersS2GEE()):
+        for alg in (Configurar(), SegmentarS2GEE(), AfinarSEN2SR(), CompararHa(), ClimaGEE(), RastersS2GEE()):
             self.addAlgorithm(alg)
         self.addAlgorithm(ModeloPuntoAPoligono())
